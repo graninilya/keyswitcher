@@ -307,7 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Иначе — всегда принудительно свапаем. Пользователь жмёт Option потому что
         // знает: текущее слово/выделение в неправильной раскладке.
         converter.smartConvert { text in
-            if text.contains(" ") || text.contains("\n") {
+            if text.contains(where: { $0.isWhitespace }) {
                 if let multi = Self.convertMultiWord(text) { return multi }
             }
             let candidate = LayoutMap.shared.swap(text, preservePunct: true)
@@ -315,15 +315,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private static func convertMultiWord(_ text: String) -> String? {
+    static func convertMultiWord(_ text: String) -> String? {
         let trailingPunctChars: Set<Character> = [",", ".", "!", "?", ";", ":", ")", "]", "}", "—", "-"]
         var result = ""
         var current = ""
         var anyChanged = false
 
         func swapWord(_ word: String) -> String {
+            let hasCyrillic = word.contains { ("а"..."я").contains($0) || ("А"..."Я").contains($0) || $0 == "ё" || $0 == "Ё" }
             var trailCount = 0
             for ch in word.reversed() {
+                if !hasCyrillic && (ch == "," || ch == ".") { break }
                 if trailingPunctChars.contains(ch) { trailCount += 1 } else { break }
             }
             let core = String(word.prefix(word.count - trailCount))

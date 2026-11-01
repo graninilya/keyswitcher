@@ -132,6 +132,44 @@ enum SelfTest {
             }
         }
 
+        let manualCases: [(String, String)] = [
+            ("cvjnh.", "смотрю"),
+            ("ghbdtn,", "приветб"),
+            (",eltn", "будет"),
+            ("ljhf,jnrb", "доработки"),
+            ("Cvjnh.!", "Смотрю!"),
+            ("привет,", "ghbdtn,"),
+            ("смотрю.", "cvjnh.."),
+            ("работа, привет.", "hf,jnf, ghbdtn."),
+            ("ghbdtn, cvjnh.", "приветб смотрю"),
+            ("ghbdtn!", "привет!"),
+            ("дора,jnrb", "доработки"),
+        ]
+        let multiCases: [(String, String?)] = [
+            ("z cvjnh.", "я смотрю"),
+            ("ghbdtn, ,eltn ljhf,jnrb", "приветб будет доработки"),
+            ("cvjnh.!  ,eltn\nljhf,jnrb\tghbdtn,", "смотрю!  будет\nдоработки\tприветб"),
+            ("привет, смотрю.", "ghbdtn, cvjnh.."),
+            ("  ! \n", nil),
+        ]
+        var manualPassed = 0
+        for language in [InputLanguage.english, .russian] {
+            InputSourceSwitcher.switchTo(language)
+            Thread.sleep(forTimeInterval: 0.05)
+            KeyboardLayoutCache.invalidate()
+            for (input, expected) in manualCases {
+                let got = LayoutMap.shared.swap(input, preservePunct: true)
+                if got == expected { manualPassed += 1 }
+                else { failures.append("  ручной свап: \(input) → \(got), ожидалось \(expected)") }
+            }
+            for (input, expected) in multiCases {
+                let got = AppDelegate.convertMultiWord(input)
+                if got == expected { manualPassed += 1 }
+                else { failures.append("  выделение: \(input) → \(got ?? "nil"), ожидалось \(expected ?? "nil")") }
+            }
+        }
+        print("Ручная конвертация: \(manualPassed)/\((manualCases.count + multiCases.count) * 2)")
+
         // exit() ниже пропустит defer, поэтому возвращаем раскладку явно и даём
         // системе успеть применить выбор.
         if let restore = restore {

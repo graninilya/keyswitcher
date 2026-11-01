@@ -71,13 +71,6 @@ final class LayoutMap {
         wordsEn.contains(word.lowercased())
     }
 
-    /// Знаки которые одинаковы в обеих раскладках по смыслу — не маппим даже если
-    /// физически на разных клавишах. `Hello,` → `Руддщ,` вместо `РуддщБ`.
-    ///
-    /// Узкий набор: только частая «sentence punctuation» где user точно имел в виду
-    /// семантику. `:` `;` `?` `"` исключены — на кастомных раскладках (Ukelele,
-    /// Russian-PC) они часто стоят на тех же физических клавишах что EN spec-chars
-    /// (`:` ↔ `%`, `?` ↔ `&`) и юзер хочет реальный свап.
     private static let semanticPunct: Set<Character> = [
         ".", ",", "!", "(", ")", "«", "»", "—", "–", "…",
     ]
@@ -104,11 +97,6 @@ final class LayoutMap {
         })
     }
 
-    /// preservePunct=true: `.` `,` `!` `?` `:` `;` (и парные кавычки/скобки)
-    /// проходят насквозь — для ручного свапа выделения, где `Hello,` → `Привет,`.
-    /// preservePunct=false (default): мапим всё включая `,` `.` `;` — для авто-
-    /// конверта, где `j,yfhe;bk` (с `,` и `;` как «букв» в неправильной раскладке)
-    /// должен стать `обнаружил`.
     func swap(_ s: String, preservePunct: Bool = false) -> String {
         let cyrLetters = s.filter(isCyrillicLetter).count
         let latLetters = s.filter(isLatinLetter).count
@@ -119,38 +107,39 @@ final class LayoutMap {
             return isCyrillicLetter(mapped)
         }
 
-        func mapChar(_ c: Character, table: [Character: Character]) -> Character {
-            if preservePunct, Self.semanticPunct.contains(c) { return c }
-            return table[c] ?? c
+        func keeps(_ c: Character, toCyrillic: Bool) -> Bool {
+            preservePunct && Self.semanticPunct.contains(c)
+                && !(toCyrillic && (c == "," || c == "."))
+        }
+
+        func mapChar(_ c: Character, toCyrillic: Bool) -> Character {
+            if keeps(c, toCyrillic: toCyrillic) { return c }
+            return (toCyrillic ? enToRu : ruToEn)[c] ?? c
         }
 
         if cyrLetters > 0 && (latLetters > 0 || hasEnLayoutPunct) {
-            return String(s.map { mapChar($0, table: enToRu) })
+            return String(s.map { mapChar($0, toCyrillic: true) })
         }
 
         if cyrLetters > 0 {
-            return String(s.map { mapChar($0, table: ruToEn) })
+            return String(s.map { mapChar($0, toCyrillic: false) })
         }
 
-        // Букв нет совсем (`5:`, `?!`) — направление не из строки, а из
-        // текущей раскладки: если юзер сейчас в RU, мапим RU→EN. Иначе EN→RU.
+        if latLetters > 0 {
+            return String(s.map { mapChar($0, toCyrillic: true) })
+        }
+
         let currentLang = InputSourceSwitcher.currentLanguage()
-        let table: [Character: Character]
         if currentLang == .russian {
-            table = ruToEn
+            return String(s.map { mapChar($0, toCyrillic: false) })
         } else if currentLang == .english {
-            table = enToRu
+            return String(s.map { mapChar($0, toCyrillic: true) })
         } else {
-            // Неизвестная раскладка — пытаемся обе.
             return String(s.map { ch -> Character in
-                if preservePunct, Self.semanticPunct.contains(ch) { return ch }
+                if keeps(ch, toCyrillic: true) { return ch }
                 return enToRu[ch] ?? ruToEn[ch] ?? ch
             })
         }
-        return String(s.map { ch -> Character in
-            if preservePunct, Self.semanticPunct.contains(ch) { return ch }
-            return table[ch] ?? ch
-        })
     }
 
     private func isLatinLetter(_ c: Character) -> Bool {
